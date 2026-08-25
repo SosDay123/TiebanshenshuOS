@@ -144,3 +144,28 @@ def test_output_makes_no_clock_time_claim(articles):
     blob = repr({k: v for k, v in res.items() if k != "generated_at"})
     assert not re.search(r"\d{1,2}:\d{2}", blob), "不得输出钟表时间"
     assert any("不等同于钟表时间" in n for n in res["notes"])
+
+
+# ---------- 起卦（书页046-047表 + 书页068算例） ----------
+
+def test_qigua_reproduces_book_example():
+    """《入门诀窍秘笈》子书页068：甲子年 -> 上坎下坤 -> 水地比卦。"""
+    from tieban.calibration.qigua import AuthenticQiGuaStrategy
+    assert AuthenticQiGuaStrategy().gua_from_ganzhi("甲", "子") == ("坎", "坤")
+
+
+def test_qigua_hetu_tables_match_book():
+    """地支取数歌诀：亥子一六、寅卯三八、巳午二七、申酉四九、辰戌丑未五同归。"""
+    from tieban.calibration.qigua import DI_ZHI_HETU, TIAN_GAN_GUA
+    assert DI_ZHI_HETU["亥"] == DI_ZHI_HETU["子"] == (1, 6)
+    assert DI_ZHI_HETU["巳"] == DI_ZHI_HETU["午"] == (2, 7)
+    assert DI_ZHI_HETU["辰"] == DI_ZHI_HETU["丑"] == (5, 10)
+    assert TIAN_GAN_GUA["甲"] == TIAN_GAN_GUA["壬"] == ("乾", 6)
+    assert TIAN_GAN_GUA["戊"] == ("坎", 1)
+
+
+def test_qigua_middle_palace_gap_is_explicit():
+    """洛书数落中宫(5/10)时暂无卦可配 —— 寄宫规则尚未取得，须显式暴露而非静默。"""
+    from tieban.calibration.qigua import AuthenticQiGuaStrategy
+    upper, lower = AuthenticQiGuaStrategy().gua_from_ganzhi("乙", "丑")
+    assert upper is None, "中宫情形应返回 None，提示规则缺失"
