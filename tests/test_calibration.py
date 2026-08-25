@@ -169,3 +169,21 @@ def test_qigua_middle_palace_gap_is_explicit():
     from tieban.calibration.qigua import AuthenticQiGuaStrategy
     upper, lower = AuthenticQiGuaStrategy().gua_from_ganzhi("乙", "丑")
     assert upper is None, "中宫情形应返回 None，提示规则缺失"
+
+
+# ---------- 八刻天干数（考时定刻方法①） ----------
+
+def test_bake_decodes_book_example(articles):
+    """子书页065算例：卯時一刻「丙甲丁丙」→ 2172 →「金年母先终方合此刻」。"""
+    from tieban.calibration import bake
+    assert bake.decode("丙甲丁丙") == 2172
+    assert "此刻" in articles[2172]
+
+
+def test_bake_table_incompleteness_is_explicit(articles):
+    """表未收全时必须显式暴露，不得让调用方误以为可以定刻。"""
+    from tieban.calibration import bake
+    r = bake.candidates_for_hour("卯", articles)
+    assert r["complete"] is False
+    assert r["missing_note"]
+    assert bake.candidates_for_hour("子", articles)["candidates"] == []
