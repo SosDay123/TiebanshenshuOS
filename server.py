@@ -108,6 +108,8 @@ class TBServer(BaseHTTPRequestHandler):
 
             if parsed_path.path == '/api/calculate':
                 self._handle_calculate(post_data)
+            elif parsed_path.path == '/api/calibrate':
+                self._handle_calibrate(post_data)
             else:
                 self._send_error(404, "API接口不存在")
 
@@ -115,6 +117,20 @@ class TBServer(BaseHTTPRequestHandler):
             print(f"处理POST请求时出错: {e}")
             traceback.print_exc()
             self._send_error(500, str(e))
+
+    def _handle_calibrate(self, post_data):
+        """六亲考刻。首次调用建立并冻结候选快照，返回 snapshot_id；
+        后续带同一 id 补充六亲信息时只重新评分，不重算候选。"""
+        try:
+            from tieban.calibration.api import handle_calibrate
+            payload = json.loads(post_data.decode('utf-8')) if post_data else {}
+            status, result = handle_calibrate(payload)
+            self._set_headers('application/json', status)
+            self.wfile.write(json.dumps(result, ensure_ascii=False).encode('utf-8'))
+        except Exception as e:
+            print(f"考刻错误: {e}")
+            traceback.print_exc()
+            self._send_error(500, f"考刻失败: {str(e)}")
 
     def _send_error(self, status_code, message):
         """发送错误响应"""

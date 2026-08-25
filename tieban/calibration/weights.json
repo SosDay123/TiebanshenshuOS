@@ -1,0 +1,11 @@
+{
+  "_comment": "证据权重。放在配置里，不散落于业务逻辑。冲突扣分重于匹配加分，避免模糊条文压过客观事实。",
+  "strong": {"match": 3, "conflict": -4},
+  "medium": {"match": 2, "conflict": -3},
+  "soft":   {"match": 1, "conflict": -1},
+  "low_semantic_confidence_factor": 0.5,
+  "confidence": {
+    "high":   {"min_strong_matches": 4, "min_lead": 4, "allow_strong_conflict": false},
+    "medium": {"min_strong_matches": 2, "min_lead": 1, "allow_strong_conflict": false}
+  }
+}

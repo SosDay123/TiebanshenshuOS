@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>铁板神数 - 六亲考刻</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family:'Microsoft YaHei','SimHei',sans-serif;
+  background:linear-gradient(135deg,#1a0f0a 0%,#2d1a0f 50%,#1a0f0a 100%);
+  min-height:100vh; padding:20px; color:#d4af37;
+}
+.container {
+  width:100%; max-width:860px; margin:0 auto;
+  background:linear-gradient(180deg,#1a1210 0%,#0d0908 100%);
+  border-radius:32px; padding:32px;
+  box-shadow:0 8px 40px rgba(0,0,0,.6);
+}
+h1 { text-align:center; font-size:26px; letter-spacing:4px; margin-bottom:6px; }
+.sub { text-align:center; color:#8b7355; font-size:13px; margin-bottom:24px; }
+.form-group { border:1px solid #3d2b1f; border-radius:16px; margin-bottom:14px; overflow:hidden; }
+.group-title {
+  padding:14px 18px; background:rgba(212,175,55,.07); cursor:pointer;
+  font-weight:bold; display:flex; justify-content:space-between; align-items:center;
+  user-select:none;
+}
+.group-title:hover { background:rgba(212,175,55,.13); }
+.group-body { padding:18px; display:none; }
+.group-body.open { display:block; }
+.hint { color:#8b7355; font-size:12px; margin-bottom:12px; line-height:1.6; }
+.row { display:flex; flex-wrap:wrap; gap:14px; }
+.item { flex:1 1 200px; }
+label { display:block; font-size:13px; margin-bottom:6px; color:#c8a951; }
+input, select {
+  width:100%; padding:10px 12px; border-radius:10px;
+  border:1px solid #3d2b1f; background:#120c09; color:#e8d9a8; font-size:14px;
+}
+input:focus, select:focus { outline:none; border-color:#d4af37; }
+.btn {
+  width:100%; margin-top:18px; padding:14px;
+  background:linear-gradient(180deg,#ffd700 0%,#d4af37 50%,#b8860b 100%);
+  color:#1a0f0a; border:none; border-radius:24px;
+  font-size:16px; font-weight:bold; cursor:pointer;
+  box-shadow:0 4px 15px rgba(212,175,55,.4);
+}
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.btn.secondary {
+  background:transparent; color:#d4af37; border:1px solid #d4af37;
+  box-shadow:none; font-size:14px; padding:10px;
+}
+#result { margin-top:26px; display:none; }
+.card { border:1px solid #3d2b1f; border-radius:16px; padding:18px; margin-bottom:14px; }
+.rec { text-align:center; }
+.rec .ke { font-size:30px; font-weight:bold; letter-spacing:3px; }
+.badge { display:inline-block; padding:3px 12px; border-radius:12px; font-size:12px; margin-top:8px; }
+.b-high { background:#1e4620; color:#8fdc9a; }
+.b-medium { background:#4a3c12; color:#e8d9a8; }
+.b-low { background:#4a1f1f; color:#e8a0a0; }
+.warn { background:rgba(180,80,60,.12); border-color:#5a3028; color:#e0b0a0; }
+.qs li { margin:8px 0 8px 18px; line-height:1.6; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { padding:8px 10px; text-align:left; border-bottom:1px solid #2a1d14; }
+th { color:#8b7355; font-weight:normal; }
+tr.cand { cursor:pointer; }
+tr.cand:hover { background:rgba(212,175,55,.07); }
+.pos { color:#8fdc9a; } .neg { color:#e8a0a0; } .dim { color:#6b5943; }
+.ev { display:none; }
+.ev td { background:#0b0806; font-size:12px; }
+.ev.open { display:table-row; }
+.ev ul { list-style:none; }
+.ev li { padding:4px 0; }
+.notes { font-size:12px; color:#8b7355; line-height:1.8; margin-top:8px; }
+a.back { color:#8b7355; font-size:13px; text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <a class="back" href="/index.html">← 返回排盘</a>
+  <h1>六 亲 考 刻</h1>
+  <p class="sub">以已知的六亲事实交叉验证出生刻分</p>
+
+  <!-- Step 1 基本信息 -->
+  <div class="form-group">
+    <div class="group-title" data-toggle>📅 出生信息（必填）<span>▾</span></div>
+    <div class="group-body open">
+      <div class="row">
+        <div class="item"><label>性别</label>
+          <select id="gender"><option value="男">男</option><option value="女">女</option></select>
+        </div>
+        <div class="item"><label>出生日期时间</label>
+          <input type="datetime-local" id="birth" step="60">
+        </div>
+      </div>
+      <div class="hint" style="margin-top:12px">
+        起卦所需的六亲爻地支暂无可靠算法依据，需由术者从卦式读出后填入。
+        留空则系统只建立候选结构，不作判定。
+      </div>
+      <div class="row">
+        <div class="item"><label>父母爻地支（年柱）</label>
+          <select id="yaoFather" class="zhi"></select></div>
+        <div class="item"><label>母爻地支</label>
+          <select id="yaoMother" class="zhi"></select></div>
+        <div class="item"><label>妻财/官鬼爻地支（日柱）</label>
+          <select id="yaoSpouse" class="zhi"></select></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2 六亲事实 -->
+  <div class="form-group">
+    <div class="group-title" data-toggle>👨‍👩‍👧 父母<span>▸</span></div>
+    <div class="group-body">
+      <div class="hint">知道多少填多少，不必填全。</div>
+      <div class="row">
+        <div class="item"><label>父亲生肖</label><select id="fatherZodiac" class="sx"></select></div>
+        <div class="item"><label>母亲生肖</label><select id="motherZodiac" class="sx"></select></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div class="item"><label>父亲出生干支（如 甲子）</label><input id="fatherGanzhi" maxlength="2" placeholder="可选"></div>
+        <div class="item"><label>母亲出生干支</label><input id="motherGanzhi" maxlength="2" placeholder="可选"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div class="item"><label>父母存殁次序</label>
+          <select id="deathOrder">
+            <option value="">未知</option>
+            <option value="both_alive">均健在</option>
+            <option value="father_first">父先亡</option>
+            <option value="mother_first">母先亡</option>
+          </select></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-group">
+    <div class="group-title" data-toggle>👫 兄弟姐妹<span>▸</span></div>
+    <div class="group-body">
+      <div class="hint" id="sibNote">加载中…</div>
+      <div class="row">
+        <div class="item"><label>同胞总数</label><input type="number" id="sibTotal" min="0" placeholder="可选"></div>
+        <div class="item"><label>兄弟数</label><input type="number" id="sibBrothers" min="0" placeholder="可选"></div>
+        <div class="item"><label>姐妹数</label><input type="number" id="sibSisters" min="0" placeholder="可选"></div>
+        <div class="item"><label>本人排行</label><input type="number" id="sibOrder" min="1" placeholder="可选"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-group">
+    <div class="group-title" data-toggle>💍 婚姻<span>▸</span></div>
+    <div class="group-body">
+      <div class="hint">配偶信息判别力最高 —— 该表给出完整干支，父母表多为泛指生肖。</div>
+      <div class="row">
+        <div class="item"><label>配偶生肖</label><select id="spouseZodiac" class="sx"></select></div>
+        <div class="item"><label>配偶出生干支</label><input id="spouseGanzhi" maxlength="2" placeholder="如 甲子"></div>
+        <div class="item"><label>婚次</label>
+          <select id="marriageCount">
+            <option value="1">一次</option><option value="2">二次</option>
+            <option value="3">三次</option><option value="4">四次</option>
+          </select></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-group">
+    <div class="group-title" data-toggle>👶 子女<span>▸</span></div>
+    <div class="group-body">
+      <div class="hint" id="childNote">加载中…</div>
+      <div class="row">
+        <div class="item"><label>子女总数</label><input type="number" id="chTotal" min="0" placeholder="可选"></div>
+        <div class="item"><label>儿子数</label><input type="number" id="chSons" min="0" placeholder="可选"></div>
+        <div class="item"><label>女儿数</label><input type="number" id="chDaughters" min="0" placeholder="可选"></div>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn" id="go">🔍 开 始 考 刻</button>
+  <button class="btn secondary" id="more" style="display:none">➕ 我补充了信息，重新评分（不重算候选）</button>
+
+  <!-- Step 4/5 结果 -->
+  <div id="result"></div>
+</div>
+
+<script>
+const ZHI = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const SX  = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+let snapshotId = null;
+
+// 折叠
+document.querySelectorAll('[data-toggle]').forEach(t => {
+  t.addEventListener('click', () => {
+    const b = t.nextElementSibling;
+    b.classList.toggle('open');
+    t.querySelector('span').textContent = b.classList.contains('open') ? '▾' : '▸';
+  });
+});
+// 下拉填充
+document.querySelectorAll('select.zhi').forEach(s => {
+  s.innerHTML = '<option value="">未知</option>' +
+    ZHI.map((z,i) => `<option value="${z}">${z}（${SX[i]}）</option>`).join('');
+});
+document.querySelectorAll('select.sx').forEach(s => {
+  s.innerHTML = '<option value="">未知</option>' + SX.map(x => `<option value="${x}">${x}</option>`).join('');
+});
+const v = id => document.getElementById(id).value.trim();
+
+function collectFacts() {
+  return {
+    parents: {
+      fatherZodiac: v('fatherZodiac'), motherZodiac: v('motherZodiac'),
+      fatherGanzhi: v('fatherGanzhi'), motherGanzhi: v('motherGanzhi'),
+      deathOrder: v('deathOrder')
+    },
+    siblings: { total: v('sibTotal'), brothers: v('sibBrothers'),
+                sisters: v('sibSisters'), birthOrder: v('sibOrder') },
+    spouse: { zodiac: v('spouseZodiac'), ganzhi: v('spouseGanzhi'),
+              marriageCount: v('marriageCount') },
+    children: { total: v('chTotal'), sons: v('chSons'), daughters: v('chDaughters') }
+  };
+}
+
+async function run(reuse) {
+  const btn = document.getElementById('go');
+  btn.disabled = true; btn.textContent = '推演中…';
+  let payload;
+  if (reuse && snapshotId) {
+    payload = { snapshot_id: snapshotId, facts: collectFacts() };
+  } else {
+    const b = v('birth');
+    if (!b) { alert('请填写出生日期时间'); btn.disabled = false; btn.textContent = '🔍 开 始 考 刻'; return; }
+    const yao = {};
+    if (v('yaoFather')) yao.father = v('yaoFather');
+    if (v('yaoMother')) yao.mother = v('yaoMother');
+    if (v('yaoSpouse')) yao[ v('gender') === '女' ? 'husband' : 'spouse1' ] = v('yaoSpouse');
+    payload = { birth: { date: b.replace('T',' ') }, gender: v('gender'),
+                yao_zhi: Object.keys(yao).length ? yao : null, facts: collectFacts() };
+  }
+  try {
+    const r = await fetch('/api/calibrate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || '未知错误');
+    snapshotId = d.snapshot_id;
+    render(d);
+    document.getElementById('more').style.display = 'block';
+  } catch (e) {
+    alert('考刻失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '🔍 开 始 考 刻';
+  }
+}
+document.getElementById('go').addEventListener('click', () => run(false));
+document.getElementById('more').addEventListener('click', () => run(true));
+
+const CONF_CN = { high:'高', medium:'中', low:'低' };
+const esc = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function render(d) {
+  const box = document.getElementById('result');
+  let h = '';
+
+  if (d.qigua_unavailable) {
+    h += `<div class="card warn"><b>⚠ 未提供爻地支</b><div class="notes">${esc(d.qigua_unavailable)}
+      —— 已建立 60 个候选结构，但无判定依据。请在上方填入爻地支。</div></div>`;
+  }
+
+  if (d.recommended) {
+    h += `<div class="card rec">
+      <div class="dim" style="font-size:13px">最符合当前六亲信息的是</div>
+      <div class="ke">${esc(d.recommended.label)}</div>
+      <div class="badge b-${d.recommended.confidence}">置信度：${CONF_CN[d.recommended.confidence]}</div>
+      <div class="notes">${esc(d.confidence_reason)}</div></div>`;
+  } else {
+    h += `<div class="card"><div class="badge b-${d.confidence}">置信度：${CONF_CN[d.confidence]}</div>
+      <div style="margin-top:10px">目前无法可靠定刻，建议补充更多六亲信息。</div>
+      <div class="notes">${esc(d.confidence_reason)}</div></div>`;
+  }
+
+  if (d.recommended_questions && d.recommended_questions.length) {
+    h += `<div class="card"><b>建议补充</b><div class="notes">按区分能力排序</div><ul class="qs">` +
+      d.recommended_questions.map(q =>
+        `<li>${esc(q.question)} <span class="dim">（可区分 ${q.discriminating_power} 种取值）</span></li>`
+      ).join('') + `</ul></div>`;
+  }
+
+  // 候选排名
+  h += `<div class="card"><b>候选排名</b><div class="notes">点击任一行展开完整证据链。全部候选均予保留。</div>
+    <table><thead><tr><th>刻分</th><th>得分</th><th>匹配</th><th>冲突</th><th>未知</th></tr></thead><tbody>`;
+  d.candidates.forEach((c, i) => {
+    h += `<tr class="cand" data-i="${i}">
+      <td>${i+1}. ${esc(c.label)}</td>
+      <td class="${c.score>0?'pos':(c.score<0?'neg':'dim')}">${c.score>0?'+':''}${c.score}</td>
+      <td class="pos">${c.matches.length}</td>
+      <td class="neg">${c.conflicts.length}</td>
+      <td class="dim">${c.unknown_count}</td></tr>
+      <tr class="ev" id="ev${i}"><td colspan="5">${evidenceHtml(c)}</td></tr>`;
+  });
+  h += `</tbody></table></div>`;
+
+  h += `<div class="card"><div class="notes">${d.notes.map(esc).join('<br>')}<br>
+    算法版本 ${esc(d.algorithm_version)}　快照 ${esc(d.snapshot_id).slice(0,8)}</div></div>`;
+
+  box.innerHTML = h;
+  box.style.display = 'block';
+  box.querySelectorAll('tr.cand').forEach(tr => tr.addEventListener('click', () => {
+    document.getElementById('ev' + tr.dataset.i).classList.toggle('open');
+  }));
+  box.scrollIntoView({ behavior:'smooth' });
+}
+
+function evidenceHtml(c) {
+  const line = (e, mark, cls) =>
+    `<li class="${cls}">${mark} ${esc(e.fact)}：条文预测 <b>${esc(e.expected)}</b>` +
+    (e.actual ? ` / 实际 <b>${esc(e.actual)}</b>` : '') +
+    `　<span class="dim">[第${e.article_number}条：${esc(e.article_text)}]` +
+    (e.weight ? `　${e.weight>0?'+':''}${e.weight}分` : '') +
+    (e.semantic_confidence === 'low' ? '　语义可靠度低，已降权' : '') + `</span></li>`;
+  let s = '<ul>';
+  c.matches.forEach(e => s += line(e, '✓', 'pos'));
+  c.conflicts.forEach(e => s += line(e, '✗', 'neg'));
+  c.unknown.forEach(e => s += line(e, '?', 'dim'));
+  s += '</ul>';
+  const p = Object.entries(c.predictions).map(([k, v]) =>
+    `${k}：${esc(v.ganzhi)}（${esc(v.zodiac)}）第${v.article}条`).join('　');
+  return s + `<div class="notes">该候选的条文预测 —— ${p}</div>`;
+}
+
+// 无据可依的证据维度置灰
+fetch('/api/calibrate', { method:'POST', headers:{'Content-Type':'application/json'},
+  body: JSON.stringify({ birth:{ date:'2000-01-01 00:00' } }) })
+  .then(r => r.json()).then(d => {
+    const u = d.unsupported_evidence || {};
+    const grey = (noteId, key, ids) => {
+      if (!u[key]) return;
+      document.getElementById(noteId).innerHTML =
+        `⚠ ${esc(u[key])}。<br>该项暂不参与考刻评分，填写不会影响结果。`;
+      ids.forEach(i => { const el = document.getElementById(i); if (el) el.disabled = true; });
+    };
+    grey('sibNote', 'siblings', ['sibTotal','sibBrothers','sibSisters','sibOrder']);
+    grey('childNote', 'children', ['chTotal','chSons','chDaughters']);
+  }).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+# -*- coding: utf-8 -*-
+"""六亲考刻测试。覆盖规格要求的 5 个 Case，外加流度表数据验证。"""
+import os, sys, re
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from tieban import calibration as cal
+from tieban.calibration import tables as T, candidates as C
+from tieban.calibration.types import (FamilyCalibrationInput, ParentFacts, SpouseFacts)
+
+YAO = {"father": "巳", "mother": "寅", "spouse1": "子"}
+BIRTH = {"date": "2002-11-26 19:30"}
+
+
+@pytest.fixture(scope="module")
+def articles():
+    return C.load_articles()
+
+
+def _snap(articles, **kw):
+    kw.setdefault("yao_zhi", YAO)
+    return cal.build(BIRTH, articles=articles, **kw)
+
+
+def _facts(**kw):
+    return FamilyCalibrationInput(
+        parents=ParentFacts(father_zodiac=kw.get("fz"), mother_zodiac=kw.get("mz"),
+                            father_ganzhi=kw.get("fgz")),
+        spouse=SpouseFacts(zodiac=kw.get("sz"), ganzhi=kw.get("sgz")))
+
+
+# ---------- 数据层：流度表须与 List.csv 一致 ----------
+
+def test_tables_verified(articles):
+    """每张表的 12 个泛指槽都应落在对应地支/生肖的条文上。"""
+    for rel in ("father", "mother", "spouse1", "husband"):
+        hits = 0
+        for zi in range(12):
+            txt = articles.get(T.article_number(rel, zi * 5), "")
+            if T.DI_ZHI[zi] in txt or T.SHENG_XIAO[zi] in txt:
+                hits += 1
+        # husband 表 10/12：List.csv 自身错字「夫命己*已*生」「夫命乙*末*生」，非公式问题
+        assert hits >= 10, "%s 仅 %d/12 命中" % (rel, hits)
+
+
+def test_slot_roundtrip():
+    for k in range(T.SLOTS):
+        assert T.ganzhi_to_slot(T.slot_to_ganzhi(k)) == k
+
+
+def test_book_worked_example(articles):
+    """书页69/70 原例：乾宫甲流度巳=9253 父命蛇；对宫亥=9553 父命猪。"""
+    assert T.article_number("father", T.ganzhi_to_slot("乙巳")) == 9253
+    assert "蛇" in articles[9253]
+    assert "猪" in articles[9553] or "亥" in articles[9553]
+
+
+# ---------- Case 1：唯一匹配 ----------
+
+def test_case1_unique_match(articles):
+    snap = _snap(articles)
+    off = 30 * T.STEP          # 任取一个偏移作为「真值」
+    truth = snap.candidates[30].predictions
+    facts = _facts(fz=truth["father"]["zodiac"], mz=truth["mother"]["zodiac"],
+                   sz=truth["spouse1"]["zodiac"], sgz=truth["spouse1"]["ganzhi"])
+    res = cal.calibrate(snap, facts)
+    assert res["candidates"][0]["offset"] == off
+    assert res["confidence"] in ("high", "medium")
+    assert not res["candidates"][0]["conflicts"]
+
+
+# ---------- Case 2：只有一个事实 -> 不得强制定刻 ----------
+
+def test_case2_single_fact_no_forced_pick(articles):
+    snap = _snap(articles)
+    facts = _facts(fz=snap.candidates[0].predictions["father"]["zodiac"])
+    res = cal.calibrate(snap, facts)
+    assert res["needs_more_evidence"] is True
+    assert res["recommended"] is None, "单一事实不得定刻"
+    assert res["confidence"] == "low"
+
+
+# ---------- Case 3：强冲突须显著降分 ----------
+
+def test_case3_strong_conflict_penalised(articles):
+    snap = _snap(articles)
+    c0 = snap.candidates[0].predictions
+    wrong = "牛" if c0["father"]["zodiac"] != "牛" else "马"
+    res = cal.calibrate(snap, _facts(fz=wrong, mz=c0["mother"]["zodiac"]))
+    by_off = {c["offset"]: c for c in res["candidates"]}
+    assert by_off[0]["conflicts"], "应记录冲突"
+    assert by_off[0]["score"] < by_off[0]["match_score"]
+
+
+# ---------- Case 4：补充信息不得改变候选数字 ----------
+
+def test_case4_snapshot_frozen(articles):
+    snap = _snap(articles)
+    before = [(c.offset, dict(c.predictions)) for c in snap.candidates]
+    cal.calibrate(snap, _facts(fz="蛇"))
+    cal.calibrate(snap, _facts(fz="蛇", mz="虎", sz="鼠"))   # 二次补充
+    after = [(c.offset, dict(c.predictions)) for c in snap.candidates]
+    assert before == after, "补充事实后候选条文不得变化"
+    assert snap.algorithm_version == cal.ALGORITHM_VERSION
+
+
+# ---------- Case 5：缺失数据不得当成冲突 ----------
+
+def test_case5_unknown_is_not_conflict(articles):
+    snap = _snap(articles)
+    res = cal.calibrate(snap, _facts())          # 什么都不知道
+    for c in res["candidates"]:
+        assert not c["conflicts"], "无输入时不应产生冲突"
+        assert c["unknown_count"] > 0
+    assert res["needs_more_evidence"] is True
+    assert res["recommended"] is None
+
+
+# ---------- 动态追问 ----------
+
+def test_recommends_discriminating_question(articles):
+    snap = _snap(articles)
+    res = cal.calibrate(snap, _facts(fz=snap.candidates[0].predictions["father"]["zodiac"]))
+    qs = res["recommended_questions"]
+    assert qs, "并列候选下应给出追问"
+    assert all(q["discriminating_power"] > 1 for q in qs)
+
+
+# ---------- 起卦缺失时的降级 ----------
+
+def test_no_yao_zhi_degrades_gracefully(articles):
+    snap = cal.build(BIRTH, yao_zhi=None, articles=articles)
+    res = cal.calibrate(snap, _facts(fz="蛇", mz="虎"))
+    assert len(snap.candidates) == 60
+    assert res["recommended"] is None
+    assert res["needs_more_evidence"] is True
+
+
+def test_output_makes_no_clock_time_claim(articles):
+    snap = _snap(articles)
+    res = cal.calibrate(snap, _facts(fz="蛇"))
+    blob = repr({k: v for k, v in res.items() if k != "generated_at"})
+    assert not re.search(r"\d{1,2}:\d{2}", blob), "不得输出钟表时间"
+    assert any("不等同于钟表时间" in n for n in res["notes"])

@@ -43,3 +43,12 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.bak
+
+# 六亲考刻
+.venv/
+server.log
+.server.pid
+server.py.bak
+server.py.remote.bak
+__pycache__/
+.pytest_cache/
