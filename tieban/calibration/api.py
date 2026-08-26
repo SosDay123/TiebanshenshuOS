@@ -13,6 +13,7 @@ from .types import (FamilyCalibrationInput, ParentFacts, SiblingFacts,
 from .candidates import load_articles
 from .tables import TODO_REQUIRES_AUTHENTIC_RULE
 from .qigua import UnavailableStrategy
+from . import bake as _bake
 
 _MAX_SNAPSHOTS = 200
 _snapshots = OrderedDict()
@@ -99,3 +100,29 @@ def handle_calibrate(payload):
     if not snap.base_slots:
         result["qigua_unavailable"] = UnavailableStrategy.reason
     return 200, result
+
+
+def handle_bake(payload):
+    """考时定刻方法①（八刻天干数）—— 不需要起卦。
+
+    payload: {birth: {hour} 或 {date: "YYYY-MM-DD HH:MM"} 或 {zhi}, confirmations: {刻: bool}}
+    """
+    payload = payload or {}
+    b = payload.get("birth") or {}
+    zhi = b.get("zhi")
+    if not zhi:
+        hour = b.get("hour")
+        if hour is None and b.get("date"):
+            try:
+                hour = int(str(b["date"]).split()[1].split(":")[0])
+            except (IndexError, ValueError):
+                hour = None
+        if hour is None:
+            return 400, {"success": False, "error": "缺少出生时辰（birth.zhi 或 birth.hour 或 birth.date）"}
+        zhi = _bake.zhi_of_hour(hour)
+
+    r = _bake.narrow(zhi, _get_articles(), payload.get("confirmations"))
+    r["success"] = True
+    r["method"] = "八刻天干数（考时定刻方法①）"
+    r["note"] = "本法不需要起卦：按出生时辰逐刻翻查条文向命主求证，承认者即其出生刻。"
+    return 200, r

@@ -173,6 +173,18 @@ a.back { color:#8b7355; font-size:13px; text-decoration:none; }
     </div>
   </div>
 
+  <div class="form-group">
+    <div class="group-title" data-toggle>⏱ 方法①：八刻天干数（不需要爻地支）<span>▸</span></div>
+    <div class="group-body">
+      <div class="hint">
+        据出生时辰逐刻翻查条文，逐条问你「有没有这回事」。承认哪一刻，即那一刻生人。
+        此法出自子书页065，<b>不需要起卦</b>，也不需要填爻地支。
+      </div>
+      <button class="btn secondary" id="bakeGo">按出生时辰列出八刻</button>
+      <div id="bakeResult" style="margin-top:14px"></div>
+    </div>
+  </div>
+
   <button class="btn" id="go">🔍 开 始 考 刻</button>
   <button class="btn secondary" id="more" style="display:none">➕ 我补充了信息，重新评分（不重算候选）</button>
 
@@ -324,6 +336,70 @@ function evidenceHtml(c) {
   const p = Object.entries(c.predictions).map(([k, v]) =>
     `${k}：${esc(v.ganzhi)}（${esc(v.zodiac)}）第${v.article}条`).join('　');
   return s + `<div class="notes">该候选的条文预测 —— ${p}</div>`;
+}
+
+
+// ---- 方法①：八刻天干数 ----
+let bakeZhi = null, bakeAnswers = {};
+
+async function bakeCall() {
+  const birth = v('birth');
+  if (!birth && !bakeZhi) { alert('请先填写出生日期时间'); return; }
+  const body = bakeZhi
+    ? { birth: { zhi: bakeZhi }, confirmations: bakeAnswers }
+    : { birth: { date: birth.replace('T', ' ') }, confirmations: bakeAnswers };
+  try {
+    const r = await fetch('/api/bake', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || '未知错误');
+    bakeZhi = d.zhi;
+    renderBake(d);
+  } catch (e) { alert('定刻失败：' + e.message); }
+}
+document.getElementById('bakeGo').addEventListener('click', bakeCall);
+
+function renderBake(d) {
+  const box = document.getElementById('bakeResult');
+  let h = `<div class="card"><b>${esc(d.zhi)}時</b>　<span class="dim">${esc(d.method)}</span>`;
+  if (!d.complete) {
+    h += `<div class="notes">⚠ ${esc(d.missing_note)}　已列出 ${d.candidates.length} 刻</div>`;
+  }
+  if (d.unverified_note) h += `<div class="notes">${esc(d.unverified_note)}</div>`;
+  h += `</div>`;
+
+  if (d.conflict) {
+    h += `<div class="card warn"><b>⚠ 你承认了多于一刻</b>
+      <div class="notes">考刻只应有一刻命中。请复核，取消其中不确实的。</div></div>`;
+  } else if (d.resolved) {
+    h += `<div class="card rec">
+      <div class="dim" style="font-size:13px">据你的确认，出生刻为</div>
+      <div class="ke">${esc(d.zhi)}時${esc(d.resolved.ke_name)}</div>
+      <div class="notes">凭据：第${d.resolved.article}条「${esc(d.resolved.text)}」</div></div>`;
+  }
+
+  h += `<div class="card"><b>逐刻求证</b>
+    <div class="notes">对每一条问自己：有没有这回事？承认哪一刻，即那一刻生人。</div>`;
+  d.candidates.forEach(c => {
+    const a = bakeAnswers[c.ke];
+    h += `<div style="padding:10px 0;border-bottom:1px solid #2a1d14">
+      <div><b>${esc(c.ke_name)}</b>　<span class="dim">${esc(c.code)} → 第${c.article}条${c.verified ? '　★书中已验证' : ''}</span></div>
+      <div style="margin:6px 0">${esc(c.text) || '<span class="dim">（无断语）</span>'}</div>
+      <button class="btn secondary bk" data-ke="${c.ke}" data-v="1"
+        style="width:auto;padding:4px 14px;margin:0 6px 0 0${a === true ? ';background:#1e4620;color:#8fdc9a' : ''}">有</button>
+      <button class="btn secondary bk" data-ke="${c.ke}" data-v="0"
+        style="width:auto;padding:4px 14px;margin:0${a === false ? ';background:#4a1f1f;color:#e8a0a0' : ''}">没有</button>
+    </div>`;
+  });
+  h += `</div><div class="card"><div class="notes">${esc(d.note)}</div></div>`;
+  box.innerHTML = h;
+  box.querySelectorAll('button.bk').forEach(b => b.addEventListener('click', () => {
+    const ke = b.dataset.ke, val = b.dataset.v === '1';
+    bakeAnswers[ke] = (bakeAnswers[ke] === val) ? null : val;   // 再点取消
+    bakeCall();
+  }));
 }
 
 // 无据可依的证据维度置灰

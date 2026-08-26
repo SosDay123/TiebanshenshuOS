@@ -30,8 +30,8 @@ TIAN_GAN_CODE = {"甲": 1, "乙": 6, "丙": 2, "丁": 7, "戊": 3,
 #: 「金年母先终方合此刻」）。其余为扫描件转写，已校验全部可解码且命中 List.csv 条文，
 #: 但无独立佐证，故逐条标注 verified 标志，调用方可据此降权。
 #:
-#: TODO_REQUIRES_AUTHENTIC_RULE：巳時、亥時整行及 午未申酉戌 的四刻~八刻尚未读取
-#: （共 41 格），补齐后 complete 方为 True。
+#: TODO_REQUIRES_AUTHENTIC_RULE：午未申酉戌 的四刻~八刻、亥時的三刻~八刻尚未读取
+#: （共 31 格），补齐后 complete 方为 True。
 BAKE_TABLE = {
     "子": ["戊壬庚戊", "辛壬己壬", "丁壬庚壬", "戊乙丁壬",
            "丁乙壬乙", "甲甲月丁", "丁月己乙", "甲月月己"],
@@ -43,11 +43,14 @@ BAKE_TABLE = {
            "乙丁壬己", "戊丁乙己", "戊壬乙己", "丙壬月乙"],
     "辰": ["戊丁辛己", "丁辛戊丁", "甲月月壬", "乙丁月丁",
            "丁月壬乙", "丁壬壬乙", "辛壬乙壬", "戊乙乙乙"],
+    "巳": ["庚庚戊壬", "丁庚乙丁", "乙甲己乙", "甲己壬丁",
+           "乙辛己甲", "戊月丁乙", "丙甲乙丁", "辛丙月壬"],
     "午": ["戊月丁戊", "壬丙月乙", "丁月乙月"],
     "未": ["乙己己丁", "庚丁丁己", "壬戊乙丁"],
     "申": ["戊辛丙支", "乙壬己丁", "戊丁己乙"],
     "酉": ["甲乙丁乙", "乙丁月壬", "丁月壬乙"],
     "戌": ["甲乙乙丁", "甲甲甲丙", "辛乙丁壬"],
+    "亥": ["丙甲乙丁", "壬月壬丁"],
 }
 
 #: 存疑读数：卯時四刻原扫描疑似「日」，因「日」在密码表中无出处，判为「月」之误读。
@@ -92,3 +95,38 @@ def candidates_for_hour(zhi, articles):
             "missing_note": None if len(out) == 8 else
             "八刻天干数表该时辰未收全（详见本模块 TODO_REQUIRES_AUTHENTIC_RULE）",
             "unverified_note": "仅卯時一刻经书中算例外部验证，余者为扫描件转写"}
+
+
+#: 时辰边界：子时 23:00-01:00，其后每两小时一辰
+_HOUR_TO_ZHI = "子子丑丑寅寅卯卯辰辰巳巳午午未未申申酉酉戌戌亥亥"
+
+
+def zhi_of_hour(hour):
+    """0-23 时 -> 时辰地支。23 与 0 同属子时。"""
+    return _HOUR_TO_ZHI[(int(hour) + 1) % 24]
+
+
+def narrow(zhi, articles, confirmations=None):
+    """按命主对各刻条文的确认结果收敛候选。
+
+    confirmations: {刻: True/False/None}，True=承认此事，False=否认，None/缺=未答。
+    书页065：「如回答是肯定的，則該天干所註明的刻數就是被算者之出生刻數。」
+    """
+    conf = {int(k): v for k, v in (confirmations or {}).items() if v is not None}
+    info = candidates_for_hour(zhi, articles)
+    accepted, rejected, pending = [], [], []
+    for c in info["candidates"]:
+        c = dict(c, answer=conf.get(c["ke"]))
+        (accepted if c["answer"] is True else
+         rejected if c["answer"] is False else pending).append(c)
+
+    resolved = None
+    if len(accepted) == 1 and not (len(accepted) > 1):
+        resolved = accepted[0]
+    return {
+        **info,
+        "accepted": accepted, "rejected": rejected, "pending": pending,
+        "resolved": resolved,
+        "conflict": len(accepted) > 1,
+        "next_question": pending[0] if (pending and not accepted) else None,
+    }

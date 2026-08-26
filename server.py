@@ -110,6 +110,8 @@ class TBServer(BaseHTTPRequestHandler):
                 self._handle_calculate(post_data)
             elif parsed_path.path == '/api/calibrate':
                 self._handle_calibrate(post_data)
+            elif parsed_path.path == '/api/bake':
+                self._handle_bake(post_data)
             else:
                 self._send_error(404, "API接口不存在")
 
@@ -131,6 +133,19 @@ class TBServer(BaseHTTPRequestHandler):
             print(f"考刻错误: {e}")
             traceback.print_exc()
             self._send_error(500, f"考刻失败: {str(e)}")
+
+    def _handle_bake(self, post_data):
+        """考时定刻方法①（八刻天干数）。"""
+        try:
+            from tieban.calibration.api import handle_bake
+            payload = json.loads(post_data.decode('utf-8')) if post_data else {}
+            status, result = handle_bake(payload)
+            self._set_headers('application/json', status)
+            self.wfile.write(json.dumps(result, ensure_ascii=False).encode('utf-8'))
+        except Exception as e:
+            print(f"定刻错误: {e}")
+            traceback.print_exc()
+            self._send_error(500, f"定刻失败: {str(e)}")
 
     def _send_error(self, status_code, message):
         """发送错误响应"""

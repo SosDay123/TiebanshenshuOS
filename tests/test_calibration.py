@@ -186,7 +186,7 @@ def test_bake_table_incompleteness_is_explicit(articles):
     assert bake.candidates_for_hour("卯", articles)["complete"] is True
     half = bake.candidates_for_hour("午", articles)      # 仅收录三刻
     assert half["complete"] is False and half["missing_note"]
-    assert bake.candidates_for_hour("巳", articles)["candidates"] == []   # 整行未读
+    assert bake.candidates_for_hour("亥", articles)["complete"] is False  # 仅收两刻
 
 
 def test_bake_all_cells_decode_to_real_articles(articles):
@@ -197,7 +197,7 @@ def test_bake_all_cells_decode_to_real_articles(articles):
         for c in bake.candidates_for_hour(zhi, articles)["candidates"]:
             assert c["article"] in articles, "%s%d刻 %s" % (zhi, c["ke"], c["code"])
             n += 1
-    assert n == 55, "已收录格数变化时请同步更新此断言"
+    assert n == 65, "已收录格数变化时请同步更新此断言"
 
 
 def test_bake_verification_status_is_exposed(articles):
@@ -207,3 +207,45 @@ def test_bake_verification_status_is_exposed(articles):
     assert r["candidates"][0]["verified"] is True
     assert all(not c["verified"] for c in r["candidates"][1:])
     assert r["unverified_note"]
+
+
+
+# ---------- 考时定刻方法①的收敛与 API ----------
+
+def test_bake_zhi_of_hour_boundaries():
+    """子时跨午夜：23时与0时同属子时。"""
+    from tieban.calibration import bake
+    assert bake.zhi_of_hour(23) == bake.zhi_of_hour(0) == "子"
+    assert bake.zhi_of_hour(19) == bake.zhi_of_hour(20) == "戌"
+    assert bake.zhi_of_hour(5) == "卯"
+
+def test_bake_narrow_resolves_on_confirmation(articles):
+    """命主承认某刻条文所述之事，该刻即其出生刻（子书页065）。"""
+    from tieban.calibration import bake
+    r = bake.narrow("卯", articles, {1: True})
+    assert r["resolved"]["ke"] == 1 and r["resolved"]["article"] == 2172
+    assert not r["conflict"]
+
+def test_bake_narrow_flags_multiple_acceptance(articles):
+    """承认多刻属矛盾，必须显式标记而非任选其一。"""
+    from tieban.calibration import bake
+    r = bake.narrow("卯", articles, {1: True, 3: True})
+    assert r["conflict"] is True and r["resolved"] is None
+
+def test_bake_narrow_rejection_advances_question(articles):
+    """否认某刻后应继续问下一刻，且不得据否认定刻。"""
+    from tieban.calibration import bake
+    r = bake.narrow("卯", articles, {1: False})
+    assert r["resolved"] is None
+    assert r["next_question"]["ke"] == 2
+    assert len(r["rejected"]) == 1
+
+def test_bake_api_derives_zhi_from_birth_date(articles):
+    from tieban.calibration.api import handle_bake
+    status, r = handle_bake({"birth": {"date": "2002-11-26 19:30"}})
+    assert status == 200 and r["success"] and r["zhi"] == "戌"
+
+def test_bake_api_requires_hour():
+    from tieban.calibration.api import handle_bake
+    status, r = handle_bake({"birth": {}})
+    assert status == 400 and not r["success"]
