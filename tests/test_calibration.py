@@ -181,9 +181,29 @@ def test_bake_decodes_book_example(articles):
 
 
 def test_bake_table_incompleteness_is_explicit(articles):
-    """表未收全时必须显式暴露，不得让调用方误以为可以定刻。"""
+    """未收全的时辰必须显式暴露，不得让调用方误以为可以定刻。"""
+    from tieban.calibration import bake
+    assert bake.candidates_for_hour("卯", articles)["complete"] is True
+    half = bake.candidates_for_hour("午", articles)      # 仅收录三刻
+    assert half["complete"] is False and half["missing_note"]
+    assert bake.candidates_for_hour("巳", articles)["candidates"] == []   # 整行未读
+
+
+def test_bake_all_cells_decode_to_real_articles(articles):
+    """已收录的每一格都必须能解码并命中真实条文。"""
+    from tieban.calibration import bake
+    n = 0
+    for zhi in bake.BAKE_TABLE:
+        for c in bake.candidates_for_hour(zhi, articles)["candidates"]:
+            assert c["article"] in articles, "%s%d刻 %s" % (zhi, c["ke"], c["code"])
+            n += 1
+    assert n == 55, "已收录格数变化时请同步更新此断言"
+
+
+def test_bake_verification_status_is_exposed(articles):
+    """仅卯時一刻经外部验证，其余须标为未验证，供调用方降权。"""
     from tieban.calibration import bake
     r = bake.candidates_for_hour("卯", articles)
-    assert r["complete"] is False
-    assert r["missing_note"]
-    assert bake.candidates_for_hour("子", articles)["candidates"] == []
+    assert r["candidates"][0]["verified"] is True
+    assert all(not c["verified"] for c in r["candidates"][1:])
+    assert r["unverified_note"]
