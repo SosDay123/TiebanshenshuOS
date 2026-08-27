@@ -177,10 +177,13 @@ a.back { color:#8b7355; font-size:13px; text-decoration:none; }
     <div class="group-title" data-toggle>⏱ 方法①：八刻天干数（不需要爻地支）<span>▸</span></div>
     <div class="group-body">
       <div class="hint">
-        据出生时辰逐刻翻查条文，逐条问你「有没有这回事」。承认哪一刻，即那一刻生人。
+        据出生时辰逐刻翻查条文，<b>一次只问一条</b>；答「没有」才问下一刻，承认哪一刻即那一刻生人。
         此法出自子书页065，<b>不需要起卦</b>，也不需要填爻地支。
       </div>
-      <button class="btn secondary" id="bakeGo">按出生时辰列出八刻</button>
+      <button class="btn secondary" id="bakeGo">开始逐刻求证</button>
+      <label style="display:block;margin-top:10px;font-size:12px;color:#8b7355">
+        <input type="checkbox" id="bakeAll" style="width:auto;margin-right:6px">一次列出全部八刻（对照用）
+      </label>
       <div id="bakeResult" style="margin-top:14px"></div>
     </div>
   </div>
@@ -345,9 +348,13 @@ let bakeZhi = null, bakeAnswers = {};
 async function bakeCall() {
   const birth = v('birth');
   if (!birth && !bakeZhi) { alert('请先填写出生日期时间'); return; }
-  const body = bakeZhi
-    ? { birth: { zhi: bakeZhi }, confirmations: bakeAnswers }
-    : { birth: { date: birth.replace('T', ' ') }, confirmations: bakeAnswers };
+  const showAll = document.getElementById('bakeAll').checked;
+  const body = {
+    birth: bakeZhi ? { zhi: bakeZhi } : { date: birth.replace('T', ' ') },
+    confirmations: bakeAnswers,
+    mode: showAll ? 'all' : 'step',
+    include_all: showAll
+  };
   try {
     const r = await fetch('/api/bake', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -356,10 +363,46 @@ async function bakeCall() {
     const d = await r.json();
     if (!d.success) throw new Error(d.error || '未知错误');
     bakeZhi = d.zhi;
-    renderBake(d);
+    (d.step && !showAll) ? renderStep(d) : renderBake(d);
   } catch (e) { alert('定刻失败：' + e.message); }
 }
-document.getElementById('bakeGo').addEventListener('click', bakeCall);
+
+function renderStep(d) {
+  const st = d.step, box = document.getElementById('bakeResult');
+  let h = `<div class="card"><b>${esc(d.zhi)}時</b>　<span class="dim">${esc(d.method)}</span>`;
+  if (!d.complete) h += `<div class="notes">⚠ ${esc(d.missing_note)}</div>`;
+  h += `</div>`;
+
+  if (st.status === 'asking') {
+    h += `<div class="card">
+      <div class="dim" style="font-size:12px">第 ${esc(st.progress)} 问　${esc(st.ke_name)}　第${st.article}条</div>
+      <div style="font-size:17px;margin:14px 0;line-height:1.7">${esc(st.text) || '（无断语）'}</div>
+      <div class="dim" style="margin-bottom:12px">有没有这回事？</div>
+      <button class="btn secondary sa" data-v="1" style="width:auto;padding:6px 22px;margin-right:8px">有</button>
+      <button class="btn secondary sa" data-v="0" style="width:auto;padding:6px 22px">没有</button>
+      <button class="btn secondary" id="bakeReset" style="width:auto;padding:6px 16px;float:right">重来</button>
+      </div>`;
+  } else if (st.status === 'resolved') {
+    h += `<div class="card rec">
+      <div class="dim" style="font-size:13px">据你的确认，出生刻为</div>
+      <div class="ke">${esc(d.zhi)}時${esc(st.ke_name)}</div>
+      <div class="notes">凭据：第${st.article}条「${esc(st.text)}」</div>
+      <button class="btn secondary" id="bakeReset" style="margin-top:12px">重新求证</button></div>`;
+  } else {
+    h += `<div class="card ${st.status === 'conflict' ? 'warn' : ''}">
+      <div>${esc(st.prompt)}</div>
+      <button class="btn secondary" id="bakeReset" style="margin-top:12px">重来</button></div>`;
+  }
+  h += `<div class="card"><div class="notes">${esc(d.note)}</div></div>`;
+  box.innerHTML = h;
+
+  box.querySelectorAll('button.sa').forEach(b => b.addEventListener('click', () => {
+    bakeAnswers[st.ke] = b.dataset.v === '1';
+    bakeCall();
+  }));
+  const rs = document.getElementById('bakeReset');
+  if (rs) rs.addEventListener('click', () => { bakeAnswers = {}; bakeCall(); });
+}
 
 function renderBake(d) {
   const box = document.getElementById('bakeResult');

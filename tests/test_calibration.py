@@ -184,7 +184,7 @@ def test_bake_table_incompleteness_is_explicit(articles):
     """未收全的时辰必须显式暴露，不得让调用方误以为可以定刻。"""
     from tieban.calibration import bake
     assert bake.candidates_for_hour("卯", articles)["complete"] is True
-    half = bake.candidates_for_hour("午", articles)      # 仅收录三刻
+    half = bake.candidates_for_hour("未", articles)      # 仅收录三刻
     assert half["complete"] is False and half["missing_note"]
     assert bake.candidates_for_hour("亥", articles)["complete"] is False  # 仅收两刻
 
@@ -197,7 +197,7 @@ def test_bake_all_cells_decode_to_real_articles(articles):
         for c in bake.candidates_for_hour(zhi, articles)["candidates"]:
             assert c["article"] in articles, "%s%d刻 %s" % (zhi, c["ke"], c["code"])
             n += 1
-    assert n == 65, "已收录格数变化时请同步更新此断言"
+    assert n == 70, "已收录格数变化时请同步更新此断言"
 
 
 def test_bake_verification_status_is_exposed(articles):
@@ -249,3 +249,62 @@ def test_bake_api_requires_hour():
     from tieban.calibration.api import handle_bake
     status, r = handle_bake({"birth": {}})
     assert status == 400 and not r["success"]
+
+
+def test_bake_left_block_drift_is_documented():
+    """左块第2-6行的列切分漂移必须留有记录，避免后人误采那批读数。"""
+    from tieban.calibration import bake
+    assert bake.COLUMN_DRIFT_NOTE
+    for zhi in ("未", "申", "酉", "戌", "亥"):
+        assert len(bake.BAKE_TABLE.get(zhi, [])) < 8, "%s時不应收录漂移读数" % zhi
+
+
+def test_bake_complete_hours(articles):
+    """右块六时辰加午時共七个时辰已收全。"""
+    from tieban.calibration import bake
+    full = [z for z in "子丑寅卯辰巳午未申酉戌亥"
+            if bake.candidates_for_hour(z, articles)["complete"]]
+    assert full == list("子丑寅卯辰巳午")
+
+
+# ---------- 逐条追问状态机 ----------
+
+def _step(conf, zhi="卯"):
+    from tieban.calibration.api import handle_bake
+    return handle_bake({"birth": {"zhi": zhi}, "mode": "step",
+                        "confirmations": conf})[1]["step"]
+
+
+def test_step_asks_one_at_a_time():
+    st = _step({})
+    assert st["status"] == "asking" and st["ke"] == 1 and st["progress"] == "1/8"
+
+
+def test_step_advances_on_denial():
+    assert _step({1: False})["ke"] == 2
+    assert _step({1: False, 2: False})["ke"] == 3
+
+
+def test_step_resolves_on_acceptance():
+    st = _step({1: False, 2: False, 3: True})
+    assert st["status"] == "resolved" and st["ke"] == 3
+
+
+def test_step_exhausted_suggests_other_method():
+    st = _step({i: False for i in range(1, 9)})
+    assert st["status"] == "exhausted"
+    assert "方法②" in st["prompt"]
+
+
+def test_step_conflict_on_multiple_acceptance():
+    st = _step({1: True, 3: True})
+    assert st["status"] == "conflict"
+
+
+def test_step_mode_hides_full_list_by_default():
+    """逐条模式下不应把八刻全表一次抛给前端，以免命主先看到答案。"""
+    from tieban.calibration.api import handle_bake
+    _, r = handle_bake({"birth": {"zhi": "卯"}, "mode": "step"})
+    assert "candidates" not in r
+    _, r2 = handle_bake({"birth": {"zhi": "卯"}, "mode": "step", "include_all": True})
+    assert len(r2["candidates"]) == 8

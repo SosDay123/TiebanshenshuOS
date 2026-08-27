@@ -125,4 +125,34 @@ def handle_bake(payload):
     r["success"] = True
     r["method"] = "八刻天干数（考时定刻方法①）"
     r["note"] = "本法不需要起卦：按出生时辰逐刻翻查条文向命主求证，承认者即其出生刻。"
+
+    # 逐条追问模式：一次只抛一个问题，答「没有」才推进下一刻（书页065实操方式）
+    if payload.get("mode") == "step":
+        r["step"] = _step_state(r)
+        if not payload.get("include_all"):
+            r.pop("candidates", None)
+            r.pop("pending", None)
     return 200, r
+
+
+def _step_state(r):
+    """把收敛结果压成一次一问的状态机视图。"""
+    if r["conflict"]:
+        return {"status": "conflict", "prompt": "你承认了多于一刻，考刻只应有一刻命中，请复核。",
+                "accepted_ke": [c["ke"] for c in r["accepted"]]}
+    if r["resolved"]:
+        c = r["resolved"]
+        return {"status": "resolved", "ke": c["ke"], "ke_name": c["ke_name"],
+                "article": c["article"], "text": c["text"],
+                "prompt": "已定刻：%s時%s" % (r["zhi"], c["ke_name"])}
+    if r["next_question"]:
+        c = r["next_question"]
+        return {"status": "asking", "ke": c["ke"], "ke_name": c["ke_name"],
+                "article": c["article"], "text": c["text"],
+                "progress": "%d/%d" % (r["asked"] + 1, r["total"]),
+                "prompt": "第%s：%s —— 有没有这回事？" % (c["ke_name"], c["text"])}
+    if r["exhausted"]:
+        note = "八刻皆否认。" + ("该时辰条文未收全，请补齐后再试。" if not r["complete"]
+                              else "可改用方法②（乾坤宫甲流度）或复核出生时辰。")
+        return {"status": "exhausted", "prompt": note}
+    return {"status": "idle", "prompt": "点击开始逐刻求证。"}
