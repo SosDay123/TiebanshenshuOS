@@ -184,9 +184,9 @@ def test_bake_table_incompleteness_is_explicit(articles):
     """未收全的时辰必须显式暴露，不得让调用方误以为可以定刻。"""
     from tieban.calibration import bake
     assert bake.candidates_for_hour("卯", articles)["complete"] is True
-    half = bake.candidates_for_hour("未", articles)      # 仅收录三刻
+    half = bake.candidates_for_hour("戌", articles)      # 七刻残缺
     assert half["complete"] is False and half["missing_note"]
-    assert bake.candidates_for_hour("亥", articles)["complete"] is False  # 仅收两刻
+    assert bake.candidates_for_hour("亥", articles)["complete"] is True
 
 
 def test_bake_all_cells_decode_to_real_articles(articles):
@@ -197,7 +197,7 @@ def test_bake_all_cells_decode_to_real_articles(articles):
         for c in bake.candidates_for_hour(zhi, articles)["candidates"]:
             assert c["article"] in articles, "%s%d刻 %s" % (zhi, c["ke"], c["code"])
             n += 1
-    assert n == 70, "已收录格数变化时请同步更新此断言"
+    assert n == 95, "已收录格数变化时请同步更新此断言"
 
 
 def test_bake_verification_status_is_exposed(articles):
@@ -251,12 +251,20 @@ def test_bake_api_requires_hour():
     assert status == 400 and not r["success"]
 
 
-def test_bake_left_block_drift_is_documented():
-    """左块第2-6行的列切分漂移必须留有记录，避免后人误采那批读数。"""
+def test_bake_duplicate_ke_is_documented():
+    """未申酉戌亥的四刻/五刻在原书中同码，须留记录以免后人当成录入错误。"""
     from tieban.calibration import bake
-    assert bake.COLUMN_DRIFT_NOTE
+    assert bake.DUPLICATE_KE_NOTE
     for zhi in ("未", "申", "酉", "戌", "亥"):
-        assert len(bake.BAKE_TABLE.get(zhi, [])) < 8, "%s時不应收录漂移读数" % zhi
+        row = bake.BAKE_TABLE[zhi]
+        assert row[3] == row[4], "%s時四刻五刻应同码" % zhi
+
+
+def test_bake_defective_cell_is_skipped_not_guessed():
+    """戌時七刻原书残缺，须跳过并显式标记，不得臆测补全。"""
+    from tieban.calibration import bake
+    assert bake.BAKE_TABLE["戌"][6] is None
+    assert ("戌", 7) in bake.DEFECTIVE_CELLS
 
 
 def test_bake_complete_hours(articles):
@@ -264,7 +272,7 @@ def test_bake_complete_hours(articles):
     from tieban.calibration import bake
     full = [z for z in "子丑寅卯辰巳午未申酉戌亥"
             if bake.candidates_for_hour(z, articles)["complete"]]
-    assert full == list("子丑寅卯辰巳午")
+    assert full == list("子丑寅卯辰巳午未申酉亥")   # 戌時因七刻残缺不计
 
 
 # ---------- 逐条追问状态机 ----------
