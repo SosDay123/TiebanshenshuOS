@@ -86,6 +86,7 @@ def handle_calibrate(payload):
         yao = payload.get("yao_zhi") or None
         snap = build(birth,
                      yao_zhi=yao,
+                     bazi=payload.get("bazi") or _bazi_from_birth(birth),
                      gender=payload.get("gender", "男"),
                      marriage_count=_int((payload.get("facts", {}).get("spouse") or {})
                                          .get("marriageCount")) or 1,
@@ -98,8 +99,38 @@ def handle_calibrate(payload):
     # 明确告知前端哪些证据维度当前无据可依，UI 据此置灰而非假装支持
     result["unsupported_evidence"] = dict(TODO_REQUIRES_AUTHENTIC_RULE)
     if not snap.base_slots:
-        result["qigua_unavailable"] = UnavailableStrategy.reason
+        result["qigua_unavailable"] = (
+            ("八字推算失败（%s）" % _last_bazi_error) if _last_bazi_error else
+            "自动起卦落中宫（洛书数5或10无卦可配），该八字暂无法起卦") + \
+            "；可手动提供 yao_zhi，或改用方法①（/api/bake，不需起卦）"
+    else:
+        result["qigua_source"] = "auto" if not payload.get("yao_zhi") else "manual"
     return 200, result
+
+
+#: 最近一次八字推算失败的原因，供接口回报，避免静默失败难以排查
+_last_bazi_error = None
+
+
+def _bazi_from_birth(birth):
+    """由出生日期推四柱，供自动起卦用。取不到则返回 None 并记录原因。"""
+    global _last_bazi_error
+    _last_bazi_error = None
+    date = (birth or {}).get("date")
+    if not date:
+        _last_bazi_error = "未提供 birth.date"
+        return None
+    try:
+        import datetime, main
+        dt = datetime.datetime.strptime(str(date).strip(), "%Y-%m-%d %H:%M")
+        info = main.convert_to_bazi_info(dt)
+        if not info or not info.get("bazi"):
+            _last_bazi_error = "八字转换返回空"
+            return None
+        return info["bazi"]
+    except Exception as e:
+        _last_bazi_error = "%s: %s" % (type(e).__name__, e)
+        return None
 
 
 def handle_bake(payload):

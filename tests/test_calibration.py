@@ -316,3 +316,71 @@ def test_step_mode_hides_full_list_by_default():
     assert "candidates" not in r
     _, r2 = handle_bake({"birth": {"zhi": "卯"}, "mode": "step", "include_all": True})
     assert len(r2["candidates"]) == 8
+
+
+# ---------- 六爻纳甲（通行规则，与书中所列六组对照） ----------
+
+def test_najia_matches_book_listing():
+    """《入门诀窍秘笈》子书页056-057列出的六组纳甲，须与通行纳甲逐项吻合。
+
+    书中自上而下印，本模块自下而上存，故比对时反转。
+    """
+    from tieban.calibration import liuyao as L
+    book = {                     # (卦, 内/外) -> 书中所印（自上而下）
+        ("乾", 1): ("壬戌", "壬申", "壬午"),
+        ("兑", 0): ("丁丑", "丁卯", "丁巳"),
+        ("震", 1): ("庚戌", "庚申", "庚午"),
+        ("巽", 1): ("辛卯", "辛巳", "辛未"),
+        ("兑", 1): ("丁未", "丁酉", "丁亥"),
+        ("坤", 0): ("乙卯", "乙巳", "乙未"),
+    }
+    for (gua, outer), printed in book.items():
+        mine = tuple(reversed(L.NAJIA[gua][outer]))
+        assert mine == printed, "%s %s: %s != %s" % (gua, outer, mine, printed)
+
+
+def test_hexagram_reproduces_book_bi_gua():
+    """书页69-70：甲子年起水地比卦，父母爻为乙巳，查乾宫甲流度巳=9253。"""
+    from tieban.calibration import liuyao as L
+    from tieban.calibration import tables as T
+    h = L.hexagram("坤", "坎")                       # 下坤上坎 = 水地比
+    assert h["palace"] == "坤" and h["shi"] == 3 and h["ying"] == 6
+    fu = L.pick_yao(h, "父母", "shi")
+    assert fu["pos"] == 2 and fu["ganzhi"] == "乙巳"
+    assert T.article_number("father", T.zodiac_to_zhi_index(fu["zhi"]) * 5) == 9253
+
+
+def test_eight_palaces_cover_all_64():
+    """八宫卦序须不重不漏覆盖六十四卦。"""
+    from tieban.calibration import liuyao as L
+    assert len(L.PALACE_TABLE) == 64
+
+
+def test_liuqin_assignment():
+    """六亲以卦宫五行为『我』：生我父母、我生子孙、克我官鬼、我克妻财、同我兄弟。"""
+    from tieban.calibration import liuyao as L
+    assert L.liuqin("土", "火") == "父母"
+    assert L.liuqin("土", "金") == "子孙"
+    assert L.liuqin("土", "木") == "官鬼"
+    assert L.liuqin("土", "水") == "妻财"
+    assert L.liuqin("土", "土") == "兄弟"
+
+
+def test_qigua_middle_palace_gap_is_quantified():
+    """起卦规则B在六十甲子中仅半数可用，缺口须可度量而非静默失败。"""
+    from tieban.calibration.qigua import AuthenticQiGuaStrategy
+    st = AuthenticQiGuaStrategy()
+    GAN, ZHI = "甲乙丙丁戊己庚辛壬癸", "子丑寅卯辰巳午未申酉戌亥"
+    ok = sum(1 for i in range(60) if st.hexagram_of(GAN[i % 10], ZHI[i % 12]))
+    assert ok == 30, "覆盖数变化时请复核中宫规则是否已补入"
+
+
+def test_auto_base_slots_from_bazi():
+    """甲子年 + 任一可起卦日柱，应能自动算出父母基点。"""
+    from tieban.calibration.qigua import AuthenticQiGuaStrategy
+    from tieban.calibration import tables as T
+    st = AuthenticQiGuaStrategy()
+    slots = st.base_slots({"year": "甲子", "day": "甲子"},
+                          ["father", "mother", "spouse1"], gender="男")
+    assert slots["father"] == T.zodiac_to_zhi_index("巳") * 5
+    assert T.article_number("father", slots["father"]) == 9253

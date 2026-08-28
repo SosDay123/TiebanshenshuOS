@@ -15,6 +15,7 @@
 下游（候选枚举、评分、证据链）完全不受影响。
 """
 from .tables import zodiac_to_zhi_index
+from . import liuyao as _ly
 
 #: 已验证成立的部分：卦数用后天九宫数（书页68算例 1=坎、2=坤），
 #: 与 main.py:187 的 HOU_TIAN_GUA_NUM 一致。
@@ -121,8 +122,33 @@ class AuthenticQiGuaStrategy(QiGuaStrategy):
         lower = _NUM_TO_GUA.get(n)
         return upper, lower
 
-    def base_slots(self, bazi, relations):
-        # 由卦取六亲爻地支的规则（父母爻取最近世爻等）尚未从书中取得，
-        # 故本策略当前仅提供起卦，不产出基点。
-        # TODO_REQUIRES_AUTHENTIC_RULE: 世应定位与六亲爻纳甲
-        return {}
+    def base_slots(self, bazi, relations, gender="男"):
+        """书页68：年干支起卦考父母，日干支起卦考夫妻。
+
+        起卦得上下卦后，用 liuyao 模块（通行纳甲）取六亲爻地支，
+        再换算成流度表的初刻基点槽位。
+        """
+        out = {}
+        year, day = (bazi or {}).get("year"), (bazi or {}).get("day")
+        if year and len(year) == 2:
+            h = self.hexagram_of(year[0], year[1])
+            if h:
+                fu = _ly.pick_yao(h, "父母", "shi")
+                if fu:
+                    out["father"] = out["mother"] = zodiac_to_zhi_index(fu["zhi"]) * 5
+        if day and len(day) == 2:
+            h = self.hexagram_of(day[0], day[1])
+            if h:
+                name, anchor = ("官鬼", "ying") if gender == "女" else ("妻财", "ying")
+                y = _ly.pick_yao(h, name, anchor)
+                if y:
+                    key = "husband" if gender == "女" else "spouse1"
+                    out[key] = zodiac_to_zhi_index(y["zhi"]) * 5
+        return {k: v for k, v in out.items() if k in relations}
+
+    def hexagram_of(self, gan, zhi):
+        """干支 -> 完整卦象；落中宫(无卦可配)时返回 None。"""
+        up, lo = self.gua_from_ganzhi(gan, zhi)
+        if up is None or lo is None:
+            return None
+        return _ly.hexagram(lo, up)

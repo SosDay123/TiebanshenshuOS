@@ -7,13 +7,35 @@
 from dataclasses import asdict
 from . import candidates as _cand, scorer as _scorer, confidence as _conf, questions as _q
 from .types import ALGORITHM_VERSION, MATCH, CONFLICT, UNKNOWN
-from .qigua import ManualBaseStrategy, UnavailableStrategy
+from .qigua import ManualBaseStrategy, UnavailableStrategy, AuthenticQiGuaStrategy
 
 
-def build(birth_data, yao_zhi=None, gender="男", marriage_count=1, articles=None):
-    """生成并冻结候选快照。yao_zhi 缺失时使用 UnavailableStrategy。"""
-    strategy = ManualBaseStrategy(yao_zhi) if yao_zhi else UnavailableStrategy()
+def build(birth_data, yao_zhi=None, gender="男", marriage_count=1, articles=None,
+          bazi=None):
+    """生成并冻结候选快照。
+
+    优先级：显式给出的 yao_zhi > 由八字自动起卦 > 无从起卦（UnavailableStrategy）。
+    自动起卦按书页68「年干支考父母、日干支考夫妻」，落中宫者不产出基点。
+    """
+    if yao_zhi:
+        strategy = ManualBaseStrategy(yao_zhi)
+    elif bazi:
+        strategy = _AutoStrategy(bazi, gender)
+    else:
+        strategy = UnavailableStrategy()
     return _cand.build_snapshot(birth_data, strategy, gender, marriage_count, articles)
+
+
+class _AutoStrategy(AuthenticQiGuaStrategy):
+    """把八字与性别绑上，适配 base_slots(bazi, relations) 的调用签名。"""
+    name = "authentic_auto"
+
+    def __init__(self, bazi, gender):
+        self._bazi, self._gender = bazi, gender
+
+    def base_slots(self, _ignored, relations):
+        return AuthenticQiGuaStrategy.base_slots(
+            self, self._bazi, relations, gender=self._gender)
 
 
 def calibrate(snapshot, facts, weights=None):
